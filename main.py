@@ -156,6 +156,7 @@ def runServer():
         fileSelectButton.config(state=tk.DISABLED)
         runServerButton.config(state=tk.DISABLED)
         stopServerButton.config(state=tk.NORMAL)
+        propertiesButton.config(state=tk.NORMAL)
 
         consoleTextBox.insert(
             tk.END, "Starting Minecraft server...\n"
@@ -219,6 +220,7 @@ def waitForServerStop():
         fileSelectButton.config(state=tk.NORMAL)
         runServerButton.config(state=tk.NORMAL)
         stopServerButton.config(state=tk.DISABLED)
+        propertiesButton.config(state=tk.DISABLED)
         playerListBox.delete(0, tk.END)
 
 
@@ -344,9 +346,20 @@ def command(command_selected, playerName):
         '''
         pass
 
-# TODO: Allow server properties changes in application.
+# TODO: Finish allowing server properties changes in application.
 def openServerProperties():
-    pass
+    propertiesWindow = tk.Toplevel()
+    propertiesWindow.title("Server Properties")
+    propertiesWindow.geometry("600x600")
+    propertiesWindow.configure(bg="cornsilk")
+
+    propFile = open("C:\\Users\\adtgi\\Desktop\\Spam Is Ham Server\\server.properties")
+    i = 0
+    for line in propFile:
+        
+        propLabel = tk.Label(propertiesWindow, text=line.strip())
+        propLabel.grid(column=0, row=i)
+        i += 1
 
 homeWindow = tk.Tk()
 homeWindow.title("Server Starter")
@@ -380,6 +393,10 @@ runServerButton.pack()
 stopServerButton = tk.Button(buttonFrame, text="Stop server", width=20, bg="cornsilk2", command=stopServer)
 stopServerButton.config(state=tk.DISABLED)
 stopServerButton.pack()
+
+propertiesButton = tk.Button(buttonFrame, text="Properties", width=20, bg="cornsilk2", command=openServerProperties)
+propertiesButton.config(state=tk.DISABLED)
+propertiesButton.pack()
 
 # Console messages are appended by updateConsole() on the GUI thread.
 consoleLabel = tk.Label(consoleFrame, text="Server console", bg="cornsilk2", justify="left")
