@@ -10,6 +10,7 @@ loop through a thread-safe queue. The server JAR filename is configured in
 """
 
 from importlib.resources import path
+import re
 import tkinter as tk
 from tkinter import filedialog
 from tkinter import Listbox
@@ -20,6 +21,9 @@ from winpty import PtyProcess
 
 # TODO: Auto-detect server .JAR file for more universal use.
 # TODO: Allow server properties changes in application.
+
+global activePlayerList
+activePlayerList = []
 
 def fileSelect():
     """Select a server directory and enable the Run button.
@@ -99,13 +103,19 @@ def updateConsole():
                 if output[i + 16] == "[":
                     nametag = output.strip()[16:((i + 16) - 1)]
                     playerListBox.insert(tk.END, nametag)
+                    activePlayerList.append(nametag)
+                    print(activePlayerList)
                     break
 
-        if "left" in output:
-            nametag = output.strip()[16:-22]
-            index = playerListBox.get(0, tk.END).index(nametag)
-            playerListBox.delete(index)
-            break
+        if "left" in output or "lost connection" in output:
+            for line in output.splitlines():
+                if "left" in line or "lost connection" in line:
+                    players = playerListBox.get(0, tk.END)
+
+                    for index, player in enumerate(players):
+                        if re.search(rf"\b{re.escape(player)}\b", line):
+                            playerListBox.delete(index)
+                            break
 
         consoleTextBox.insert(tk.END, output)
 
@@ -263,7 +273,11 @@ def openPlayerOptions(playerName):
     playerOptionsWindow.geometry("400x400")
     playerOptionsWindow.configure(background="cornsilk")
 
-    command_list = ('Select command', 'Kick')
+    command_list = (
+        'Select command',
+        'Kick',
+        'Teleport'
+    )
     command_selected = tk.StringVar(value=command_list[0])
     playerOptions = tk.OptionMenu(
         playerOptionsWindow,
@@ -280,7 +294,41 @@ def command(command_selected, playerName):
     if command_selected == "Kick":
         serverProcess.write("kick " + playerName + '\n')
         index = playerListBox.get(0, tk.END).index(playerName)
+        activePlayerList.remove(playerName)
         playerListBox.delete(index)
+    elif command_selected == "Teleport":
+        teleportWindow = tk.Toplevel()
+        teleportWindow.title("Teleport Player")
+        teleportWindow.geometry("200x200")
+        
+        teleportWindow.configure(
+            background="cornsilk"
+        )
+
+        teleportLabel = tk.Label(teleportWindow, text="Teleport " + playerName + "to ", bg="cornsilk")
+        teleportLabel.grid(column=0, row=0)
+
+        
+
+        # Beta 1.7.3 does not support teleport to coordinate, may be added in the future.
+        ''' 
+        xCoordText = tk.Text(
+            teleportWindow,
+            height=1,
+            width=5
+        )
+        yCoordText = tk.Text(
+            teleportWindow,
+            height=1,
+            width=5
+        )
+        zCoordText = tk.Text(
+            teleportWindow,
+            height=1,
+            width=5
+        )
+        '''
+        pass
 
 # TODO: Allow server properties changes in application.
 def openServerProperties():
