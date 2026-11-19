@@ -1,0 +1,351 @@
+"""Manage a Minecraft server through a Tkinter desktop interface.
+
+This Windows application starts a configured Java server in a pseudoconsole,
+displays its output, tracks player connection messages, and requests graceful
+shutdown when the server is stopped or the window is closed.
+
+Server output is read on a background thread and passed to the Tkinter event
+loop through a thread-safe queue. The server JAR filename is configured in
+``runServer``.
+"""
+
+from importlib.resources import path
+import tkinter as tk
+from tkinter import filedialog
+from tkinter import Listbox
+import subprocess
+import queue
+import threading
+from winpty import PtyProcess
+
+# TODO: Auto-detect server .JAR file for more universal use.
+# TODO: Allow server properties changes in application.
+
+def fileSelect():
+    """Select a server directory and enable the Run button.
+
+    Stores the chosen directory in the module-level ``path`` variable.
+    The current folder-name extraction assumes a forward slash in the path.
+    Cancelling the dialog leaves the controls unchanged.
+    """
+    global path
+    path = filedialog.askdirectory(title="Select a folder")
+    if path:
+        for i in range(len(path)):
+            currentCharacter = path[(i * -1)]
+            if currentCharacter == "/":
+                serverTitleLabel.config(text=f"{path[(i * -1) + 1:len(path)]}")
+                runServerButton.config(state=tk.NORMAL)
+                break
+        # Retained legacy implementation; not executed.
+        '''
+        try:
+            global serverProcess
+            serverProcess = subprocess.Popen(["powershell", "-Command", "java -Xmx1G -jar poseidon-craftbukkit-1.1.12-261108-0541-6943873.jar nogui"], cwd=path, stdin=subprocess.PIPE, text=True)
+            fileSelectButton.grid_forget()
+        except Exception as e:
+            consoleTextBox.insert(tk.END, f"Couldn't find .JAR file in the selected folder. {e.stderr}\n")
+            fileSelectButton.grid()
+        else:
+            runServerButton.config(state=tk.NORMAL)
+            stopServerButton.config(state=tk.NORMAL)
+        '''
+
+# Active pseudoconsole process, or None before the first launch.
+serverProcess = None
+
+# Cross-thread channel for console output; GUI widgets are updated on the main thread.
+serverOutput = queue.Queue()
+
+
+def readServerOutput():
+    """Read server console output and enqueue it for the GUI.
+
+    Intended to run in a daemon thread. Stops when the process exits,
+    reaches end-of-file, or raises an error. Unexpected read errors are
+    added to the output queue for display.
+    """
+
+    global serverProcess
+
+    while serverProcess and serverProcess.isalive():
+        try:
+            output = serverProcess.read(4096)
+
+            if output:
+                serverOutput.put(output)
+
+        except EOFError:
+            break
+
+        except Exception as e:
+            serverOutput.put(f"\nConsole error: {e}\n")
+            break
+
+
+def updateConsole():
+    """Display queued output and update the connected-player list.
+
+    Runs on the Tkinter event-loop thread and reschedules itself every
+    100 milliseconds. Player names are parsed using fixed character offsets
+    that depend on the server's console message format.
+    """
+
+    while not serverOutput.empty():
+        output = serverOutput.get_nowait()
+
+        if "logged in" in output:
+            for i in range(len(output)):
+                if output[i + 16] == "[":
+                    nametag = output.strip()[16:((i + 16) - 1)]
+                    playerListBox.insert(tk.END, nametag)
+                    break
+
+        if "left" in output:
+            nametag = output.strip()[16:-22]
+            index = playerListBox.get(0, tk.END).index(nametag)
+            playerListBox.delete(index)
+            break
+
+        consoleTextBox.insert(tk.END, output)
+
+        consoleTextBox.see(tk.END)
+
+    homeWindow.after(100, updateConsole)
+
+
+def runServer():
+    """Launch the configured Minecraft server in a Windows pseudoconsole.
+
+    Uses the selected directory as the process working directory, starts a
+    daemon thread to collect console output, and updates button states.
+    Does not start another server while the current process is alive.
+    Launch errors are reported in the console widget.
+    """
+
+    global serverProcess
+
+    try:
+        if serverProcess and serverProcess.isalive():
+            consoleTextBox.insert(
+                tk.END, "Server is already running.\n"
+            )
+            return
+
+        serverProcess = PtyProcess.spawn(
+            "java -Xmx1G -jar "
+            "poseidon-craftbukkit-1.1.12-261108-0541-6943873.jar nogui",
+            cwd=path
+        )
+
+        threading.Thread(
+            target=readServerOutput,
+            daemon=True
+        ).start()
+
+        fileSelectButton.config(state=tk.DISABLED)
+        runServerButton.config(state=tk.DISABLED)
+        stopServerButton.config(state=tk.NORMAL)
+
+        consoleTextBox.insert(
+            tk.END, "Starting Minecraft server...\n"
+        )
+
+    except Exception as e:
+        consoleTextBox.insert(
+            tk.END, f"Error starting server: {e}\n"
+        )
+
+
+def stopServer():
+    """Request a graceful shutdown of the running Minecraft server.
+
+    Writes Minecraft's ``stop`` command to the pseudoconsole rather than
+    terminating Java forcibly. Disables the Stop button and begins polling
+    for process exit. Reports errors in the console widget.
+    """
+
+    global serverProcess
+
+    try:
+        if serverProcess is None or not serverProcess.isalive():
+            consoleTextBox.insert(
+                tk.END, "Server is not running.\n"
+            )
+            return
+
+        serverProcess.write("stop\r")
+
+        consoleTextBox.insert(
+            tk.END,
+            "Stop command sent. Waiting for world save...\n"
+        )
+
+        stopServerButton.config(state=tk.DISABLED)
+
+        waitForServerStop()
+
+    except Exception as e:
+        consoleTextBox.insert(
+            tk.END, f"Error stopping server: {e}\n"
+        )
+
+
+def waitForServerStop():
+    """Poll for server exit and restore the controls when it stops.
+
+    Uses ``after`` to recheck every 500 milliseconds without blocking
+    the Tkinter event loop.
+    """
+
+    if serverProcess and serverProcess.isalive():
+        homeWindow.after(500, waitForServerStop)
+
+    else:
+        consoleTextBox.insert(
+            tk.END, "Minecraft server has shut down.\n"
+        )
+
+        fileSelectButton.config(state=tk.NORMAL)
+        runServerButton.config(state=tk.NORMAL)
+        stopServerButton.config(state=tk.DISABLED)
+        playerListBox.delete(0, tk.END)
+
+
+def onClose():
+    """Handle window close without interrupting an active server shutdown.
+
+    Requests a normal Minecraft shutdown if Java is still running and
+    defers window destruction until the process exits.
+    """
+    if serverProcess is not None and serverProcess.isalive():
+
+        serverProcess.write("stop\r")
+
+        waitForClose()
+
+    else:
+        homeWindow.destroy()
+
+
+def waitForClose():
+    """Destroy the GUI after the server exits.
+
+    While Java remains alive, schedule another check after 500 milliseconds
+    rather than blocking Tkinter's event loop.
+    """
+    if serverProcess is not None and serverProcess.isalive():
+
+        homeWindow.after(500, waitForClose)
+
+    else:
+        homeWindow.destroy()
+
+def playerSelectedEvent(event):
+    """Handles double click event from playerListBox.
+
+    Calls ''openPlayerOptions()'' with players name from playerListBox as arg.
+    """
+    selected = playerListBox.curselection()
+
+    if selected:
+        playerName = playerListBox.get(selected[0])
+        openPlayerOptions(playerName)
+
+def openPlayerOptions(playerName):
+    """Opens player options window for player playerName.
+    
+    Creates player options menu where user can select commands
+    to execute with target playerName.
+    """
+    playerOptionsWindow = tk.Toplevel()
+    playerOptionsWindow.title("Player Options")
+    playerOptionsWindow.geometry("400x400")
+    playerOptionsWindow.configure(background="cornsilk")
+
+    command_list = ('Select command', 'Kick')
+    command_selected = tk.StringVar(value=command_list[0])
+    playerOptions = tk.OptionMenu(
+        playerOptionsWindow,
+        command_selected,
+        *command_list,
+        command=lambda selection: command(selection, playerName)
+    )
+    playerOptions.grid(column=0, row=0)
+
+# TODO: Add more command options.
+def command(command_selected, playerName):
+    """Executes command selected in option menu.
+    """
+    if command_selected == "Kick":
+        serverProcess.write("kick " + playerName + '\n')
+        index = playerListBox.get(0, tk.END).index(playerName)
+        playerListBox.delete(index)
+
+# TODO: Allow server properties changes in application.
+def openServerProperties():
+    pass
+
+homeWindow = tk.Tk()
+homeWindow.title("Server Starter")
+homeWindow.geometry("1000x800")
+homeWindow.configure(bg="cornsilk")
+
+homeWindow.columnconfigure(0, weight=1)
+homeWindow.rowconfigure(4, weight=5)
+
+# Group server controls, console output, and connected-player information.
+buttonFrame = tk.Frame(homeWindow, width=20, height=20, borderwidth=2, bg="cornsilk")
+buttonFrame.grid(column=0, row=0, sticky=tk.NW)
+
+consoleFrame = tk.Frame(homeWindow, width=20, height=20, borderwidth=2, bg="cornsilk2", relief=tk.RAISED)
+consoleFrame.grid(column=0, row=4, sticky=tk.SW)
+
+serverGUIFrame = tk.Frame(homeWindow, width=200, height=600, borderwidth=2, bg="cornsilk")
+serverGUIFrame.grid(column=2, row=0, rowspan=4, sticky=tk.NSEW)
+
+# Server selection and lifecycle controls.
+serverTitleLabel = tk.Label(buttonFrame, text="no server selected", bg="cornsilk")
+serverTitleLabel.pack()
+
+fileSelectButton = tk.Button(buttonFrame, text="Select server", width=20, bg="cornsilk2", command=fileSelect)
+fileSelectButton.pack()
+
+runServerButton = tk.Button(buttonFrame, text="Run server", width=20, bg="cornsilk2", command=runServer)
+runServerButton.config(state=tk.DISABLED)
+runServerButton.pack()
+
+stopServerButton = tk.Button(buttonFrame, text="Stop server", width=20, bg="cornsilk2", command=stopServer)
+stopServerButton.config(state=tk.DISABLED)
+stopServerButton.pack()
+
+# Console messages are appended by updateConsole() on the GUI thread.
+consoleLabel = tk.Label(consoleFrame, text="Server console", bg="cornsilk2", justify="left")
+consoleLabel.grid(column=0, row=0, sticky=tk.W)
+
+consoleTextBox = tk.Text(consoleFrame, height=10, borderwidth=2, bg="#FFFCEE", fg="black", wrap=tk.WORD)
+consoleTextBox.grid(column=0, row=1)
+
+# The player list is populated from detected login/logout messages.
+playerListBoxLabel = tk.Label(serverGUIFrame, text="Players:", bg="cornsilk2")
+playerListBoxLabel.grid(column=0, row=0, sticky=tk.W)
+
+playerListBox = tk.Listbox(serverGUIFrame, bg="cornsilk2", selectmode=tk.SINGLE)
+playerListBox.bind('<Double-1>', playerSelectedEvent)
+playerListBox.grid(column=0, row=1, sticky=tk.W)
+
+menuBar = tk.Menu(homeWindow)
+homeWindow.config(menu=menuBar)
+
+# TODO: Allow server properties changes in application.
+'''
+serverPropertiesMenu = tk.Menu(menuBar)
+serverPropertiesMenu.add_command(
+    label="Edit",
+    command=openServerProperties()
+)
+'''
+
+updateConsole()
+homeWindow.protocol("WM_DELETE_WINDOW", onClose)
+homeWindow.mainloop()
