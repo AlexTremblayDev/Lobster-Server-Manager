@@ -104,7 +104,6 @@ def updateConsole():
                     nametag = output.strip()[16:((i + 16) - 1)]
                     playerListBox.insert(tk.END, nametag)
                     activePlayerList.append(nametag)
-                    print(activePlayerList)
                     break
 
         if "left" in output or "lost connection" in output:
@@ -114,6 +113,7 @@ def updateConsole():
 
                     for index, player in enumerate(players):
                         if re.search(rf"\b{re.escape(player)}\b", line):
+                            activePlayerList.remove(player)
                             playerListBox.delete(index)
                             break
 
@@ -215,7 +215,7 @@ def waitForServerStop():
         consoleTextBox.insert(
             tk.END, "Minecraft server has shut down.\n"
         )
-
+        activePlayerList.clear()
         fileSelectButton.config(state=tk.NORMAL)
         runServerButton.config(state=tk.NORMAL)
         stopServerButton.config(state=tk.DISABLED)
@@ -291,24 +291,38 @@ def openPlayerOptions(playerName):
 def command(command_selected, playerName):
     """Executes command selected in option menu.
     """
+
+    # If user selected "kick", write kick command to server console and remove kicked player from active players
     if command_selected == "Kick":
         serverProcess.write("kick " + playerName + '\n')
         index = playerListBox.get(0, tk.END).index(playerName)
         activePlayerList.remove(playerName)
         playerListBox.delete(index)
+    # If user selected "teleport", open active player list for target player to teleport to
     elif command_selected == "Teleport":
         teleportWindow = tk.Toplevel()
         teleportWindow.title("Teleport Player")
-        teleportWindow.geometry("200x200")
+        teleportWindow.geometry("300x100")
         
         teleportWindow.configure(
             background="cornsilk"
         )
 
-        teleportLabel = tk.Label(teleportWindow, text="Teleport " + playerName + "to ", bg="cornsilk")
+        teleportLabel = tk.Label(teleportWindow, text="Teleport " + playerName + " to ", bg="cornsilk")
         teleportLabel.grid(column=0, row=0)
 
-        
+        teleportSelection = tk.StringVar(value="Choose player")
+
+        teleportOptions = tk.OptionMenu(
+            teleportWindow,
+            teleportSelection,
+            *activePlayerList,
+            command=lambda selection: serverProcess.write(
+                f"tp {playerName} {selection}\n"
+            )
+        )
+
+        teleportOptions.grid(column=1, row=0)
 
         # Beta 1.7.3 does not support teleport to coordinate, may be added in the future.
         ''' 
