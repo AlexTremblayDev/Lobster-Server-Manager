@@ -426,15 +426,6 @@ playerListBox.grid(column=0, row=1, sticky=tk.W)
 menuBar = tk.Menu(homeWindow)
 homeWindow.config(menu=menuBar)
 
-# TODO: Allow server properties changes in application.
-'''
-serverPropertiesMenu = tk.Menu(menuBar)
-serverPropertiesMenu.add_command(
-    label="Edit",
-    command=openServerProperties()
-)
-'''
-
 updateConsole()
 homeWindow.protocol("WM_DELETE_WINDOW", onClose)
 homeWindow.mainloop()
