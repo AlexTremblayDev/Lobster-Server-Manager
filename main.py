@@ -156,7 +156,7 @@ def runServer():
         fileSelectButton.config(state=tk.DISABLED)
         runServerButton.config(state=tk.DISABLED)
         stopServerButton.config(state=tk.NORMAL)
-        propertiesButton.config(state=tk.NORMAL)
+        propertiesButton.config(state=tk.DISABLED)
 
         consoleTextBox.insert(
             tk.END, "Starting Minecraft server...\n"
@@ -220,7 +220,7 @@ def waitForServerStop():
         fileSelectButton.config(state=tk.NORMAL)
         runServerButton.config(state=tk.NORMAL)
         stopServerButton.config(state=tk.DISABLED)
-        propertiesButton.config(state=tk.DISABLED)
+        propertiesButton.config(state=tk.NORMAL)
         playerListBox.delete(0, tk.END)
 
 
@@ -350,16 +350,26 @@ def command(command_selected, playerName):
 def openServerProperties():
     propertiesWindow = tk.Toplevel()
     propertiesWindow.title("Server Properties")
-    propertiesWindow.geometry("600x600")
+    propertiesWindow.geometry("300x300")
     propertiesWindow.configure(bg="cornsilk")
 
     propFile = open("C:\\Users\\adtgi\\Desktop\\Spam Is Ham Server\\server.properties")
     i = 0
     for line in propFile:
-        
-        propLabel = tk.Label(propertiesWindow, text=line.strip())
-        propLabel.grid(column=0, row=i)
-        i += 1
+        if "=" in line:
+            for j in range(len(line)):
+                currentCharacter = line[(j * -1)]
+                if currentCharacter == "=":
+                    propLabel = tk.Label(propertiesWindow,
+                                         text=f"{line[0:(j * -1)]}",
+                                         bg="cornsilk",
+                                         justify="right")
+                    propLabel.grid(column=0, row=i, sticky=tk.E)
+                    propTextField = tk.Text(propertiesWindow, height=1, width=12, bg="#FFFCEE", font="SegoeUI 9")
+                    propTextField.insert(tk.END, line[(j * -1 + 1)::])
+                    propTextField.grid(column=1, row=i, padx=1)
+                    break
+            i += 1
 
 homeWindow = tk.Tk()
 homeWindow.title("Server Starter")
@@ -395,7 +405,7 @@ stopServerButton.config(state=tk.DISABLED)
 stopServerButton.pack()
 
 propertiesButton = tk.Button(buttonFrame, text="Properties", width=20, bg="cornsilk2", command=openServerProperties)
-propertiesButton.config(state=tk.DISABLED)
+propertiesButton.config(state=tk.NORMAL)
 propertiesButton.pack()
 
 # Console messages are appended by updateConsole() on the GUI thread.
