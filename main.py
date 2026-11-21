@@ -24,6 +24,8 @@ from winpty import PtyProcess
 
 global activePlayerList
 activePlayerList = []
+global propertiesList
+propertiesList = []
 
 def fileSelect():
     """Select a server directory and enable the Run button.
@@ -370,6 +372,7 @@ def openServerProperties():
                     propTextField.grid(column=1, row=i, padx=1)
                     break
             i += 1
+    propFile.close()
 
 homeWindow = tk.Tk()
 homeWindow.title("Server Starter")
