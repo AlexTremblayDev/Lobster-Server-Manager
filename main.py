@@ -18,6 +18,7 @@ import subprocess
 import queue
 import threading
 from winpty import PtyProcess
+import os
 
 # TODO: Auto-detect server .JAR file for more universal use.
 # TODO: Allow server properties changes in application.
@@ -349,30 +350,81 @@ def command(command_selected, playerName):
         pass
 
 # TODO: Finish allowing server properties changes in application.
+'''Create server properties window.
+
+Create labels and text fields pretaining to each property
+in the properties file of the server directory.
+'''
 def openServerProperties():
     propertiesWindow = tk.Toplevel()
     propertiesWindow.title("Server Properties")
-    propertiesWindow.geometry("300x300")
+    propertiesWindow.geometry("400x500")
     propertiesWindow.configure(bg="cornsilk")
 
-    propFile = open("C:\\Users\\adtgi\\Desktop\\Spam Is Ham Server\\server.properties")
+    # Locates .properties file in server directory.
+    for name in os.listdir(path):
+        full_path = os.path.join(path, name)
+        if os.path.isfile(full_path):
+            if ".properties" in full_path:
+                filePath = full_path
+    
+    propertyFields = {}
+
+    with open(filePath, "r") as propFile:
+        lines = propFile.readlines()
+
     i = 0
-    for line in propFile:
-        if "=" in line:
-            for j in range(len(line)):
-                currentCharacter = line[(j * -1)]
-                if currentCharacter == "=":
-                    propLabel = tk.Label(propertiesWindow,
-                                         text=f"{line[0:(j * -1)]}",
-                                         bg="cornsilk",
-                                         justify="right")
-                    propLabel.grid(column=0, row=i, sticky=tk.E)
-                    propTextField = tk.Text(propertiesWindow, height=1, width=12, bg="#FFFCEE", font="SegoeUI 9")
-                    propTextField.insert(tk.END, line[(j * -1 + 1)::])
-                    propTextField.grid(column=1, row=i, padx=1)
-                    break
+    # Iterate over .properties file contents and create labels and text fields for each.
+    for line in lines:
+        if "=" in line and not line.lstrip().startswith(("#", "!")):
+            propertyName, propertyValue = line.split("=", 1)
+
+            propLabel = tk.Label(
+                propertiesWindow,
+                text=propertyName,
+                bg="cornsilk",
+                justify="right"
+            )
+            propLabel.grid(column=0, row=i, sticky=tk.E)
+
+            propTextField = tk.Entry(
+                propertiesWindow,
+                width=20,
+                bg="#FFFCEE",
+                font="SegoeUI 9"
+            )
+            propTextField.insert(0, propertyValue.rstrip("\r\n"))
+            propTextField.grid(column=1, row=i, padx=1)
+
+            propertyFields[propertyName] = propTextField
+
             i += 1
-    propFile.close()
+
+    '''Handles save properties button.
+
+    Iterates over properties in GUI and changes 
+    properties file to match the GUI.
+    '''
+    def saveProperties():
+        with open(filePath, "w") as propFile:
+            for line in lines:
+                if "=" in line and not line.lstrip().startswith(("#", "!")):
+                    propertyName = line.split("=", 1)[0]
+
+                    newValue = propertyFields[propertyName].get()
+
+                    propFile.write(f"{propertyName}={newValue}\n")
+                else:
+                    propFile.write(line)
+
+        propertiesWindow.destroy()
+
+    saveButton = tk.Button(
+        propertiesWindow,
+        text="Save Changes",
+        command=saveProperties
+    )
+    saveButton.grid(column=0, row=i, columnspan=2, pady=10)
 
 homeWindow = tk.Tk()
 homeWindow.title("Server Starter")
