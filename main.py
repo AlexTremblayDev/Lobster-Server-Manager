@@ -35,9 +35,15 @@ def fileSelect():
     The current folder-name extraction assumes a forward slash in the path.
     Cancelling the dialog leaves the controls unchanged.
     """
-    global path
+    global path, jarFile
+    jarFile = None
     path = filedialog.askdirectory(title="Select a folder")
     if path:
+        for name in os.listdir(path):
+            full_path_jar = os.path.join(path, name)
+            if os.path.isfile(full_path_jar):
+                if name.lower().endswith(".jar"):
+                    jarFile = full_path_jar
         for i in range(len(path)):
             currentCharacter = path[(i * -1)]
             if currentCharacter == "/":
@@ -146,8 +152,7 @@ def runServer():
             return
 
         serverProcess = PtyProcess.spawn(
-            "java -Xmx1G -jar "
-            "poseidon-craftbukkit-1.1.12-261108-0541-6943873.jar nogui",
+            ["java", "-Xmx1G", "-jar", str(jarFile), "nogui"],
             cwd=path
         )
 
