@@ -35,6 +35,7 @@ The project was designed with older Minecraft servers, including Beta 1.7.3, in 
 
    ```powershell
    py -m pip install pywinpty
+   py -m pip install -r requirements.txt
    ```
 
 4. Verify that Java is installed:
