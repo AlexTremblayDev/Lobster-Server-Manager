@@ -10,6 +10,7 @@ loop through a thread-safe queue. The server JAR filename is configured in
 """
 
 from importlib.resources import path
+from pathlib import Path
 import re
 import tkinter as tk
 from tkinter import filedialog
@@ -49,6 +50,7 @@ def fileSelect():
             if currentCharacter == "/":
                 serverTitleLabel.config(text=f"{path[(i * -1) + 1:len(path)]}")
                 runServerButton.config(state=tk.NORMAL)
+                propertiesButton.config(state=tk.NORMAL)
                 break
         # Retained legacy implementation; not executed.
         '''
@@ -432,9 +434,11 @@ def openServerProperties():
     saveButton.grid(column=0, row=i, columnspan=2, pady=10)
 
 homeWindow = tk.Tk()
-homeWindow.title("Server Starter")
+homeWindow.title("Lobster Server Manager")
 homeWindow.geometry("1000x800")
 homeWindow.configure(bg="cornsilk")
+iconPath = Path(__file__).resolve().parent / "LobsterIcon.ico"
+homeWindow.iconbitmap(str(iconPath))
 
 homeWindow.columnconfigure(0, weight=1)
 homeWindow.rowconfigure(4, weight=5)
@@ -465,7 +469,7 @@ stopServerButton.config(state=tk.DISABLED)
 stopServerButton.pack()
 
 propertiesButton = tk.Button(buttonFrame, text="Properties", width=20, bg="cornsilk2", command=openServerProperties)
-propertiesButton.config(state=tk.NORMAL)
+propertiesButton.config(state=tk.DISABLED)
 propertiesButton.pack()
 
 # Console messages are appended by updateConsole() on the GUI thread.
