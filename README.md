@@ -158,3 +158,5 @@ Minecraft server files are stored separately in the server directory selected by
 ## Disclaimer
 
 Lobster Server Manager is an independent project and is not affiliated with or endorsed by Mojang or Microsoft. Minecraft server software is not included in the application source. Users are responsible for obtaining and configuring their own server software and complying with its applicable terms.
+
+[![Download Latest Release](https://img.shields.io/github/v/release/AlexTremblayDev/Lobster-Server-Starter?label=Download&style=for-the-badge&color=blue)](../../releases/latest)
