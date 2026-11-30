@@ -4,6 +4,9 @@ Lobster Server Manager is a Windows desktop application for managing local Minec
 
 The project was designed with older Minecraft servers, including Beta 1.7.3, in mind. Support for other server versions depends on their Java requirements, console output format, and available commands.
 
+<img width="993" height="822" alt="Screenshot 2026-11-29 213752" src="https://github.com/user-attachments/assets/1da0e638-64b4-4a25-b11f-f5f5ada6717f" />
+<img width="993" height="822" alt="Screenshot 2026-11-29 213632" src="https://github.com/user-attachments/assets/a9d823b9-2b7a-4708-95e4-786c5aaa5e60" />
+
 ## Features
 
 - **Server selection:** Select a local server directory and automatically locate a Java server JAR file.
