@@ -24,8 +24,8 @@ import os
 # TODO: Auto-detect server .JAR file for more universal use.
 # TODO: Allow server properties changes in application.
 
-global activePlayerList
-activePlayerList = []
+activePlayerList = set()
+consoleBuffer = ""
 global propertiesList
 propertiesList = []
 
@@ -98,41 +98,97 @@ def readServerOutput():
             break
 
 
-def updateConsole():
-    """Display queued output and update the connected-player list.
 
-    Runs on the Tkinter event-loop thread and reschedules itself every
-    100 milliseconds. Player names are parsed using fixed character offsets
-    that depend on the server's console message format.
-    """
+def detectPlayerEvent(line):
+    """Detect player join and leave events across Minecraft versions."""
+
+    # Remove ANSI terminal formatting.
+    line = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)
+
+    # Remove legacy and modern console prefixes.
+    message = re.sub(
+        r"^(?:(?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\s+|\[\d{2}:\d{2}:\d{2}\]\s*)?(?:\[(?:[^\]]*/)?INFO\]|\[\d{2}:\d{2}:\d{2} INFO\]):?\s*",
+        "",
+        line.strip()
+    )
+
+    joinPatterns = [
+        r"^([A-Za-z0-9_]{1,16})\s*\[.*?\]:?\s+logged in with entity id\b",
+        r"^([A-Za-z0-9_]{1,16}) joined the game\.?$"
+    ]
+
+    leavePatterns = [
+        r"^([A-Za-z0-9_]{1,16}) lost connection:",
+        r"^([A-Za-z0-9_]{1,16}) left the game\.?$"
+    ]
+
+    for pattern in joinPatterns:
+        match = re.match(pattern, message)
+
+        if match:
+            return "join", match.group(1)
+
+    for pattern in leavePatterns:
+        match = re.match(pattern, message)
+
+        if match:
+            return "leave", match.group(1)
+
+    return None, None
+
+
+def refreshPlayerList():
+    """Synchronize the GUI with the active player set."""
+
+    playerListBox.delete(0, tk.END)
+
+    for player in sorted(activePlayerList, key=str.lower):
+        playerListBox.insert(tk.END, player)
+
+
+def updateConsole():
+    """Display server output and process player connection events."""
+
+    global consoleBuffer
+
+    playersChanged = False
 
     while not serverOutput.empty():
         output = serverOutput.get_nowait()
 
-        if "logged in" in output:
-            for i in range(len(output)):
-                if output[i + 16] == "[":
-                    nametag = output.strip()[16:((i + 16) - 1)]
-                    playerListBox.insert(tk.END, nametag)
-                    activePlayerList.append(nametag)
-                    break
-
-        if "left" in output or "lost connection" in output:
-            for line in output.splitlines():
-                if "left" in line or "lost connection" in line:
-                    players = playerListBox.get(0, tk.END)
-
-                    for index, player in enumerate(players):
-                        if re.search(rf"\b{re.escape(player)}\b", line):
-                            activePlayerList.remove(player)
-                            playerListBox.delete(index)
-                            break
-
         consoleTextBox.insert(tk.END, output)
-
         consoleTextBox.see(tk.END)
 
+        # Buffer incomplete console lines.
+        consoleBuffer += output
+
+        lines = consoleBuffer.split("\n")
+        consoleBuffer = lines.pop()
+
+        for line in lines:
+            event, player = detectPlayerEvent(line)
+
+            if event == "join":
+                if player not in activePlayerList:
+                    activePlayerList.add(player)
+                    playersChanged = True
+
+            elif event == "leave":
+                if player in activePlayerList:
+                    activePlayerList.discard(player)
+                    playersChanged = True
+
+    # Clear players if the server has stopped.
+    if serverProcess is not None and not serverProcess.isalive():
+        if activePlayerList:
+            activePlayerList.clear()
+            playersChanged = True
+
+    if playersChanged:
+        refreshPlayerList()
+
     homeWindow.after(100, updateConsole)
+
 
 
 def runServer():
@@ -144,7 +200,7 @@ def runServer():
     Launch errors are reported in the console widget.
     """
 
-    global serverProcess
+    global serverProcess, consoleBuffer
 
     try:
         if serverProcess and serverProcess.isalive():
@@ -157,6 +213,10 @@ def runServer():
             ["java", "-Xmx1G", "-jar", str(jarFile), "nogui"],
             cwd=path
         )
+
+        consoleBuffer = ""
+        activePlayerList.clear()
+        refreshPlayerList()
 
         threading.Thread(
             target=readServerOutput,
@@ -306,10 +366,7 @@ def command(command_selected, playerName):
 
     # If user selected "kick", write kick command to server console and remove kicked player from active players
     if command_selected == "Kick":
-        serverProcess.write("kick " + playerName + '\n')
-        index = playerListBox.get(0, tk.END).index(playerName)
-        activePlayerList.remove(playerName)
-        playerListBox.delete(index)
+        serverProcess.write(f"kick {playerName}\n")
     # If user selected "teleport", open active player list for target player to teleport to
     elif command_selected == "Teleport":
         teleportWindow = tk.Toplevel()
@@ -328,10 +385,11 @@ def command(command_selected, playerName):
         teleportOptions = tk.OptionMenu(
             teleportWindow,
             teleportSelection,
-            *activePlayerList,
+            "Choose player",
+            *sorted(activePlayerList - {playerName}, key=str.lower),
             command=lambda selection: serverProcess.write(
                 f"tp {playerName} {selection}\n"
-            )
+            ) if selection != "Choose player" else None
         )
 
         teleportOptions.grid(column=1, row=0)
